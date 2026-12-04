@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, RotateCcw, Volume2, VolumeX, Zap, Trophy, Timer } from "lucide-react";
 import "./App.css";
 
