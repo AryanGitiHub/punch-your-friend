@@ -1,0 +1,13 @@
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rajdhani:wght@500;600;700;800&display=swap');
+
+:root {
+  font-family: 'Rajdhani', system-ui, sans-serif;
+  color: #f8f2ff;
+  background: #171322;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+button { font: inherit; }
+button:focus-visible, [role="button"]:focus-visible { outline: 3px solid #ffe66d; outline-offset: 4px; }
