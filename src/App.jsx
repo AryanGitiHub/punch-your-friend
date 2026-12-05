@@ -1,20 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Volume2, VolumeX, Camera, Mic, Square, Trash2, Share2, RotateCcw } from "lucide-react";
+import { Volume2, VolumeX, Mic, Square, Trash2, Share2, RotateCcw } from "lucide-react";
 import "./App.css";
 
 const ROUND_SECONDS = 60;
 const CALLOUTS = ["BONK!", "BAM!", "OOF!", "POW!", "WHAM!"];
 
 const DIFFICULTIES = {
-  Easy: { spawnMs: 950, maxActive: 2, gravity: 0.34, vyMin: -13.5, vyMax: -16.5 },
-  Medium: { spawnMs: 680, maxActive: 3, gravity: 0.42, vyMin: -15, vyMax: -18.5 },
-  Hard: { spawnMs: 470, maxActive: 4, gravity: 0.52, vyMin: -16.5, vyMax: -20.5 }
+  Easy: { spawnMs: 1050, maxActive: 2, gravity: 0.22, peakMin: 0.22, peakMax: 0.36 },
+  Medium: { spawnMs: 780, maxActive: 3, gravity: 0.28, peakMin: 0.18, peakMax: 0.34 },
+  Hard: { spawnMs: 560, maxActive: 4, gravity: 0.35, peakMin: 0.15, peakMax: 0.32 }
 };
 
 function App() {
-  const [screen, setScreen] = useState("start"); // start | playing | ended
+  const [screen, setScreen] = useState("start");
   const [difficulty, setDifficulty] = useState("Medium");
-  const [photo, setPhoto] = useState("/friend.jpg");
   const [friendName, setFriendName] = useState("YOUR FRIEND");
 
   const [score, setScore] = useState(0);
@@ -24,11 +23,9 @@ function App() {
   const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS);
   const [muted, setMuted] = useState(false);
 
-  // Rendered entities driven by 60fps physics loop
   const [targets, setTargets] = useState([]);
   const [effects, setEffects] = useState([]);
 
-  // Custom mic-recorded hit sound
   const [customSoundUrl, setCustomSoundUrl] = useState(() => localStorage.getItem("pyf-custom-sound") || "");
   const [isRecording, setIsRecording] = useState(false);
 
@@ -45,9 +42,7 @@ function App() {
   const customHitRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
-  const fileRef = useRef(null);
 
-  // Preload optional /hit.mp3 in public/
   useEffect(() => {
     const audio = new Audio("/hit.mp3");
     audio.preload = "auto";
@@ -64,7 +59,6 @@ function App() {
     }
   }, [customSoundUrl]);
 
-  // Boxing ring bell ("DING!") on round start & end
   const playBoxingBell = useCallback(() => {
     if (muted) return;
     try {
@@ -91,7 +85,6 @@ function App() {
     }
   }, [muted]);
 
-  // Heavy punch thud fallback if user hasn't recorded custom sound yet
   const playSynthPunch = useCallback(() => {
     try {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -131,41 +124,43 @@ function App() {
     playSynthPunch();
   }, [muted, playSynthPunch]);
 
-  // Spawn a target jumping from below the bottom edge of the boxing ring
   const spawnTarget = useCallback(() => {
     const cfg = DIFFICULTIES[difficulty];
     const activeUnhit = targetsRef.current.filter(t => !t.hit).length;
     if (activeUnhit >= cfg.maxActive) return;
 
     const arenaWidth = arenaRef.current?.clientWidth || 360;
-    const arenaHeight = arenaRef.current?.clientHeight || 520;
-    const size = Math.min(118, Math.max(92, arenaWidth * 0.27));
+    const arenaHeight = arenaRef.current?.clientHeight || 640;
+    const size = Math.min(122, Math.max(96, arenaWidth * 0.28));
 
-    const startX = size * 0.7 + Math.random() * (arenaWidth - size * 1.4);
-    const centerBias = (arenaWidth / 2 - startX) * 0.014;
-    const vx = centerBias + (-1.6 + Math.random() * 3.2);
-    const vy = cfg.vyMin - Math.random() * (cfg.vyMax - cfg.vyMin);
+    const startY = arenaHeight + size * 0.5;
+    const apexY = arenaHeight * (cfg.peakMin + Math.random() * (cfg.peakMax - cfg.peakMin));
+    const travelDistance = Math.max(220, startY - apexY);
+    const vy = -Math.sqrt(2 * cfg.gravity * travelDistance);
+
+    const startX = size * 0.75 + Math.random() * (arenaWidth - size * 1.5);
+    const centerBias = (arenaWidth / 2 - startX) * 0.01;
+    const vx = centerBias + (-1.1 + Math.random() * 2.2);
 
     targetsRef.current.push({
       id: nextIdRef.current++,
       x: startX,
-      y: arenaHeight + size * 0.55,
+      y: startY,
       vx,
       vy,
-      rot: -10 + Math.random() * 20,
-      vRot: -1.2 + Math.random() * 2.4,
+      rot: -8 + Math.random() * 16,
+      vRot: -0.9 + Math.random() * 1.8,
       size,
       hit: false
     });
   }, [difficulty]);
 
-  // Main 60fps parabolic trajectory loop
   useEffect(() => {
     if (screen !== "playing") return;
     const cfg = DIFFICULTIES[difficulty];
 
     const step = () => {
-      const arenaHeight = arenaRef.current?.clientHeight || 520;
+      const arenaHeight = arenaRef.current?.clientHeight || 640;
       const arenaWidth = arenaRef.current?.clientWidth || 360;
 
       targetsRef.current = targetsRef.current
@@ -173,7 +168,7 @@ function App() {
           ...t,
           x: t.x + t.vx,
           y: t.y + t.vy,
-          vy: t.vy + (t.hit ? cfg.gravity * 0.55 : cfg.gravity),
+          vy: t.vy + (t.hit ? cfg.gravity * 0.8 : cfg.gravity),
           rot: t.rot + t.vRot
         }))
         .filter(t => t.y < arenaHeight + 170 && t.x > -170 && t.x < arenaWidth + 170);
@@ -192,7 +187,6 @@ function App() {
     };
   }, [screen, difficulty, spawnTarget]);
 
-  // Countdown timer
   useEffect(() => {
     if (screen !== "playing") return;
     if (timeLeft <= 0) {
@@ -241,9 +235,8 @@ function App() {
     setTaps(t => t + 1);
     playHitSound();
 
-    // Combo check (hits within 1.15s chain together)
     const now = Date.now();
-    if (now - lastHitTimeRef.current < 1150) {
+    if (now - lastHitTimeRef.current < 1250) {
       comboRef.current += 1;
     } else {
       comboRef.current = 1;
@@ -254,14 +247,12 @@ function App() {
     const bonus = comboRef.current >= 3 ? 2 : 1;
     setScore(s => s + bonus);
 
-    // Knockback physics: send target spinning diagonally off-screen
     const knockDir = target.x < (arenaRef.current?.clientWidth || 360) / 2 ? -1 : 1;
     target.hit = true;
     target.vx = knockDir * (11 + Math.random() * 5);
-    target.vy = -6 - Math.random() * 5;
+    target.vy = -5 - Math.random() * 4;
     target.vRot = knockDir * 18;
 
-    // Spawn boxing glove + comic word + red/yellow/blue stars
     const word = CALLOUTS[Math.floor(Math.random() * CALLOUTS.length)];
     const label = bonus > 1 ? `${word} +${bonus}` : word;
     const fxId = nextIdRef.current++;
@@ -282,7 +273,6 @@ function App() {
     }, 620);
   };
 
-  // Record user's own hit sound via phone mic
   const toggleRecordSound = async () => {
     if (isRecording) {
       mediaRecorderRef.current?.stop();
@@ -326,14 +316,6 @@ function App() {
     }
   };
 
-  const uploadPhoto = event => {
-    const file = event.target.files?.[0];
-    if (!file || !file.type.startsWith("image/")) return;
-    const reader = new FileReader();
-    reader.onload = () => setPhoto(String(reader.result));
-    reader.readAsDataURL(file);
-  };
-
   const shareResult = async () => {
     const accuracy = taps > 0 ? Math.min(100, Math.round((score / taps) * 100)) : 100;
     const text = `I hit ${friendName} ${score} punches on ${difficulty} level in 60 seconds (best combo ${bestCombo}, ${accuracy}% accuracy)! ${window.location.href}`;
@@ -355,11 +337,9 @@ function App() {
     <div className="ring-app">
       {screen === "start" && (
         <div className="start-screen">
-          <div className="start-avatar-wrap" onClick={() => fileRef.current?.click()} title="Tap to change photo">
-            <img src={photo} alt={friendName} />
-            <span className="avatar-edit-badge"><Camera size={14} /></span>
+          <div className="start-avatar-wrap" style={{ cursor: "default" }}>
+            <img src="/friend.jpg" alt={friendName} />
           </div>
-          <input ref={fileRef} type="file" accept="image/*" onChange={uploadPhoto} hidden />
 
           <h1 className="start-title">
             PUNCH<br />
@@ -393,7 +373,6 @@ function App() {
             START
           </button>
 
-          {/* Custom Hit Sound Recorder Controls */}
           <div className="sound-studio">
             <button
               className={`mic-btn ${isRecording ? "recording" : ""}`}
@@ -413,9 +392,6 @@ function App() {
           </div>
 
           <div className="start-footer-btns">
-            <button className="ghost-btn" onClick={() => fileRef.current?.click()}>
-              <Camera size={15} /> Change Photo
-            </button>
             <button className="ghost-btn" onClick={shareResult}>
               <Share2 size={15} /> Share game
             </button>
@@ -425,7 +401,6 @@ function App() {
 
       {screen === "playing" && (
         <div className="arena-screen" ref={arenaRef} onPointerDown={handleArenaTap}>
-          {/* Top HUD matching reference */}
           <div className="top-hud">
             <div className="hud-box">
               <span>PUNCHES</span>
@@ -449,7 +424,6 @@ function App() {
             {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </button>
 
-          {/* Boxing Ring Posts & Ropes */}
           <div className="ring-post left-post"><div className="post-pad blue" /><div className="post-pad white" /><div className="post-pad red" /></div>
           <div className="ring-post right-post"><div className="post-pad red" /><div className="post-pad white" /><div className="post-pad blue" /></div>
 
@@ -459,7 +433,6 @@ function App() {
             <div className="rope blue" />
           </div>
 
-          {/* Parabolic Jumping Targets */}
           {targets.map(t => (
             <div
               key={t.id}
@@ -471,11 +444,10 @@ function App() {
               }}
               onPointerDown={e => punchTarget(e, t.id)}
             >
-              <img src={photo} alt={friendName} draggable={false} />
+              <img src="/friend.jpg" alt={friendName} draggable={false} />
             </div>
           ))}
 
-          {/* Boxing Glove + Comic Callout + Stars */}
           {effects.map(fx => (
             <div key={fx.id} className="hit-fx-layer" style={{ left: `${fx.x}px`, top: `${fx.y}px` }}>
               <div className="callout-text">{fx.label}</div>
@@ -492,8 +464,8 @@ function App() {
 
       {screen === "ended" && (
         <div className="start-screen">
-          <div className="start-avatar-wrap">
-            <img src={photo} alt={friendName} />
+          <div className="start-avatar-wrap" style={{ cursor: "default" }}>
+            <img src="/friend.jpg" alt={friendName} />
           </div>
           <div className="diff-label">TIME'S UP!</div>
           <h1 className="start-title" style={{ marginBottom: 8 }}>{score} PUNCHES</h1>
@@ -520,4 +492,4 @@ function App() {
 }
 
 export default App;
-                                  
+               
