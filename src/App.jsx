@@ -316,19 +316,29 @@ function App() {
     }
   };
 
-  const shareResult = async () => {
+    const shareResult = async () => {
     const accuracy = taps > 0 ? Math.min(100, Math.round((score / taps) * 100)) : 100;
     const text = `I hit ${friendName} ${score} punches on ${difficulty} level in 60 seconds (best combo ${bestCombo}, ${accuracy}% accuracy)! ${window.location.href}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: `Punch ${friendName}`, text });
         return;
-      } catch {
-        // Fallback to clipboard
+      } catch (err) {
+        if (err?.name === "AbortError") return; // User closed share sheet normally
       }
     }
-    navigator.clipboard?.writeText(text);
-    alert("Score copied to clipboard! Paste it on WhatsApp or X.");
+    try {
+      await navigator.clipboard.writeText(text);
+      alert("Score copied to clipboard! Paste it on WhatsApp or X.");
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      alert("Score copied! Paste it on WhatsApp or X.");
+    }
   };
 
   const timeProgress = (timeLeft / ROUND_SECONDS) * 100;
